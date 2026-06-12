@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPX Session Explorer</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="gpx_data.js"></script>
+<script src="gpx_overrides.js"></script>
+<style>
+  :root{
+    --bg:#0f1720; --panel:#16212e; --panel2:#1d2c3c; --line:#27384a;
+    --ink:#e8eef4; --muted:#92a4b6; --accent:#1fb6c9; --accent2:#f4a531; --warn:#f4a531;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+       background:var(--bg);color:var(--ink);font-size:14px}
+  header{padding:16px 22px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  header h1{font-size:19px;margin:0;font-weight:650}
+  header .sub{color:var(--muted);font-size:13px}
+  .spacer{flex:1}
+  .toolbtn{cursor:pointer;background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:7px 12px;font:inherit}
+  .toolbtn.on{background:var(--accent);color:#04222a;border-color:var(--accent);font-weight:650}
+  .toolbtn.warn.on{background:var(--warn);border-color:var(--warn)}
+  .layout{display:grid;grid-template-columns:300px 1fr;gap:0;min-height:calc(100vh - 60px)}
+  .sidebar{background:var(--panel);border-right:1px solid var(--line);padding:18px;overflow-y:auto}
+  .main{padding:20px 22px;overflow-y:auto}
+  .filtgrp{margin-bottom:20px}
+  .filtgrp h3{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 9px;display:flex;justify-content:space-between;align-items:center}
+  .filtgrp h3 a{color:var(--accent);cursor:pointer;font-size:10px;text-transform:none;letter-spacing:0;font-weight:500}
+  select,button,input[type=text],input[type=date]{font:inherit;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:7px 9px}
+  select{width:100%;margin-bottom:8px}
+  .btn{cursor:pointer;background:var(--accent);color:#04222a;border:none;font-weight:650;padding:9px;border-radius:7px}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--muted);font-weight:500}
+  /* tree */
+  .tree .node{user-select:none}
+  .tree .twirl{display:inline-block;width:14px;cursor:pointer;color:var(--muted);text-align:center;transition:transform .1s}
+  .tree .twirl.open{transform:rotate(90deg)}
+  .tree label{cursor:pointer}
+  .tree .lvl-country{font-weight:650;margin:2px 0}
+  .tree .lvl-region{margin-left:16px;color:var(--ink)}
+  .tree .lvl-spot{margin-left:52px;color:var(--muted)}
+  .tree .row{display:flex;align-items:center;gap:5px;line-height:1.7;font-size:13px}
+  .tree .row input{margin:0}
+  .tree .cnt{color:var(--muted);font-size:11px;margin-left:auto}
+  .tree .lock{color:var(--warn)}
+  .tree .children{display:none}
+  .tree .children.open{display:block}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .card .v{font-size:25px;font-weight:700;letter-spacing:-.5px}
+  .card .l{color:var(--muted);font-size:12px;margin-top:3px}
+  .card .v small{font-size:13px;color:var(--muted);font-weight:500}
+  .card .sub{color:var(--accent);font-size:11px;margin-top:4px}
+  .panel h2 select{font:inherit;font-size:11px;padding:3px 6px;margin-left:8px;background:var(--panel2);
+                   color:var(--ink);border:1px solid var(--line);border-radius:6px;font-weight:500}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:18px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:18px}
+  .panel h2{font-size:13px;margin:0 0 12px;font-weight:600}
+  #map{height:380px;border-radius:10px;background:var(--panel2)}
+  .chartwrap{position:relative;height:240px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:right;padding:7px 9px;border-bottom:1px solid var(--line);white-space:nowrap}
+  th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left}
+  th{color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.04em;cursor:pointer;position:sticky;top:0;background:var(--panel)}
+  tbody tr:hover{background:var(--panel2)}
+  tr.private td{color:var(--warn)}
+  .tablewrap{max-height:460px;overflow-y:auto}
+  .pill{display:inline-block;background:var(--panel2);border:1px solid var(--line);border-radius:20px;padding:2px 9px;font-size:11px;color:var(--muted)}
+  .muted{color:var(--muted)}
+  .banner{background:#2a2113;border:1px solid #5a431b;color:var(--warn);padding:9px 14px;border-radius:9px;margin-bottom:16px;font-size:13px;display:none}
+  .banner.show{display:block}
+  /* locations manager */
+  #mgr{display:none}
+  #mgr.show{display:block}
+  .mgrbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+  .loctbl td,.loctbl th{text-align:left}
+  .loctbl td.c,.loctbl th.c{text-align:center}
+  .loctbl input[type=text]{width:150px;padding:4px 6px;font-size:12px}
+  #tbl td input.locName{width:150px;padding:4px 6px;font-size:12px}
+  .savebar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px}
+  @media(max-width:880px){.layout{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>🪁 GPX Session Explorer</h1>
+  <span class="sub" id="subhead"></span>
+  <span class="spacer"></span>
+  <button class="toolbtn warn" id="viewToggle">👁 Public view: off</button>
+  <button class="toolbtn" id="editToggle">✏️ Edit: off</button>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <div class="filtgrp">
+      <h3>Time frame</h3>
+      <select id="granularity">
+        <option value="all">All dates</option>
+        <option value="year">By year</option>
+        <option value="month">By month</option>
+        <option value="range">Custom date range</option>
+      </select>
+      <div id="period-pick"></div>
+    </div>
+    <div class="filtgrp">
+      <h3>Locations <span><a id="selectAllLoc">select all</a> · <a id="expandAll">expand all</a></span></h3>
+      <div id="loc-tree" class="tree"></div>
+    </div>
+    <button class="btn ghost" id="reset" style="width:100%">Reset filters</button>
+  </aside>
+
+  <main class="main">
+    <div class="banner" id="banner"></div>
+
+    <!-- Manage locations (edit mode) -->
+    <div class="panel" id="mgr">
+      <h2>Manage locations <span class="pill">edit mode</span></h2>
+      <div class="mgrbar">
+        <button class="btn" id="mergeBtn">🔗 Rename / merge selected…</button>
+        <button class="btn ghost" id="unmergeBtn">Reset name (un-merge)</button>
+        <button class="btn ghost" id="privBtn">🔒 Mark selected private</button>
+        <button class="btn ghost" id="unprivBtn">Make selected public</button>
+        <span class="muted">Tick rows, then choose an action. Privacy &amp; grouping apply to every session at that location (incl. future ones).</span>
+      </div>
+      <div class="tablewrap" style="max-height:340px">
+        <table class="loctbl" id="loctbl">
+          <thead><tr>
+            <th class="c"><input type="checkbox" id="selAll"></th>
+            <th>Spot (from GPX)</th><th>Grouped as (location)</th>
+            <th>Country</th><th>Region (pin)</th><th>Sessions</th><th class="c">Private</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="savebar" style="margin-top:12px">
+        <b>Saved edits:</b> <span id="editcount" class="muted">none</span>
+        <span class="spacer"></span>
+        <button class="btn" id="saveOv">💾 Save overrides file</button>
+        <label class="btn ghost" style="cursor:pointer">📂 Load<input type="file" id="loadOv" accept=".json" hidden></label>
+        <button class="btn ghost" id="clearOv">Clear local edits</button>
+      </div>
+    </div>
+
+    <div class="cards" id="cards"></div>
+
+    <div class="panel"><h2>Tracks map</h2><div id="map"></div></div>
+
+    <div class="grid2">
+      <div class="panel" style="margin:0"><h2>Over time
+        <select id="ovMetric">
+          <option value="distance">Distance (km)</option>
+          <option value="time">Time on water (h)</option>
+          <option value="sessions">Sessions</option>
+          <option value="days">Active days</option>
+        </select>
+        <select id="ovGroup"><option value="month">by month</option><option value="year">by year</option></select>
+      </h2><div class="chartwrap"><canvas id="chTime"></canvas></div></div>
+      <div class="panel" style="margin:0"><h2>Time spent at each speed (knots)</h2><div class="chartwrap"><canvas id="chSpeed"></canvas></div></div>
+    </div>
+    <div class="grid2">
+      <div class="panel" style="margin:0"><h2>Sessions by location</h2><div class="chartwrap"><canvas id="chSpot"></canvas></div></div>
+      <div class="panel" style="margin:0"><h2>By calendar month
+        <select id="cmMetric">
+          <option value="days">Active days</option>
+          <option value="sessions">Sessions</option>
+          <option value="distance">Distance (km)</option>
+        </select>
+        <select id="cmYear"></select>
+      </h2><div class="chartwrap"><canvas id="chMonth"></canvas></div></div>
+    </div>
+
+    <div class="panel">
+      <h2>Sessions <span class="pill" id="tblcount"></span></h2>
+      <div class="tablewrap">
+        <table id="tbl"><thead><tr>
+          <th data-k="date">Date</th><th data-k="dispspot">Location</th><th data-k="region">Region</th>
+          <th data-k="country">Country</th><th data-k="duration_min">Dur (min)</th>
+          <th data-k="distance_km">Dist (km)</th><th data-k="max_speed_kn">Max (kn)</th>
+          <th data-k="moving_speed_kn">Avg moving (kn)</th>
+        </tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+    <p class="muted" style="font-size:12px">Speeds in knots. Top speed = de-spiked 99.5th-percentile. Totals always include private sessions.
+      Generated <span id="gen"></span> · <span id="ndata"></span> sessions.</p>
+  </main>
+</div>
+
+<script>
+const DATA=window.GPX_DATA, ALL=DATA.sessions;
+const fmt=(n,d=0)=>n==null?'–':n.toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d});
+const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+document.getElementById('gen').textContent=(DATA.generated||'').slice(0,10);
+document.getElementById('ndata').textContent=ALL.length;
+
+// distance comparisons (approx great-circle km)
+const EQUATOR=40075;
+const ROUTES=[
+  {d:344,a:'London',b:'Paris'},{d:534,a:'London',b:'Edinburgh'},
+  {d:559,a:'LA',b:'San Francisco'},{d:932,a:'London',b:'Berlin'},
+  {d:1434,a:'London',b:'Rome'},{d:1755,a:'New York',b:'Miami'},
+  {d:2097,a:'Paris',b:'Athens'},{d:2500,a:'London',b:'Moscow'},
+  {d:3290,a:'Sydney',b:'Perth'},{d:3944,a:'New York',b:'Los Angeles'},
+  {d:5320,a:'Tokyo',b:'Singapore'},{d:5570,a:'London',b:'New York'},
+  {d:7245,a:'Cairo',b:'Cape Town'},{d:9560,a:'London',b:'Tokyo'},
+  {d:16990,a:'London',b:'Sydney'}];
+function comparison(km){
+  const pct=km/EQUATOR*100;
+  let best=ROUTES[0];
+  for(const r of ROUTES) if(Math.abs(r.d-km)<Math.abs(best.d-km)) best=r;
+  const ratio=km/best.d; let rs;
+  if(ratio>=1.15) rs=`≈ ${ratio.toFixed(1)}× ${best.a}→${best.b}`;
+  else if(ratio<=0.85) rs=`≈ ${Math.round(ratio*100)}% of ${best.a}→${best.b}`;
+  else rs=`≈ ${best.a} → ${best.b}`;
+  return {pct,rs};
+}
+
+// ---------- overrides (v2: locations + sessions) ----------
+const LS_KEY='gpx_overrides_v2';
+let OV={locations:{},sessions:{}};
+function loadOverrides(){
+  const base=window.GPX_OVERRIDES||{};
+  OV={locations:{...(base.locations||{})},sessions:{...(base.sessions||{})}};
+  try{const raw=localStorage.getItem(LS_KEY);
+    if(raw){const o=JSON.parse(raw);
+      OV.locations={...OV.locations,...(o.locations||{})};
+      OV.sessions={...OV.sessions,...(o.sessions||{})};}
+  }catch(e){}
+}
+function clean(){
+  const o={locations:{},sessions:{}};
+  const pack=e=>({...(e.area&&e.area.trim()?{area:e.area.trim()}:{}),
+                  ...(e.private?{private:true}:{}),
+                  ...(e.region&&e.region.trim()?{region:e.region.trim()}:{})});
+  for(const k in OV.locations){const e=OV.locations[k];
+    if(e&&(e.private||(e.area&&e.area.trim())||(e.region&&e.region.trim()))) o.locations[k]=pack(e);}
+  for(const k in OV.sessions){const e=OV.sessions[k];
+    if(e&&(e.private||(e.area&&e.area.trim())||(e.region&&e.region.trim()))) o.sessions[k]=pack(e);}
+  return o;
+}
+function saveLocal(){try{localStorage.setItem(LS_KEY,JSON.stringify(clean()));}catch(e){} updateEditCount();}
+function resolve(s){
+  const loc=OV.locations[s.spot]||{}, ses=OV.sessions[s.file]||{};
+  const area=(ses.area&&ses.area.trim())?ses.area.trim():(loc.area||'');
+  const priv=('private'in ses)?!!ses.private:!!loc.private;
+  const region=(ses.region&&ses.region.trim())?ses.region.trim():(loc.region||'');
+  return {area,priv,region};
+}
+function ownerLeaf(s){return resolve(s).area||s.spot;}
+function isPriv(s){return resolve(s).priv;}
+function effRegion(s){return resolve(s).region||s.region;}  // pinned region wins
+function displayLeaf(s){return (publicView&&isPriv(s))?effRegion(s):ownerLeaf(s);}
+function showTrack(s){return !(publicView&&isPriv(s));}
+
+let publicView=false, editMode=false;
+// When the data was produced by build_site.py it is already sanitised and
+// served as a read-only public site: force public view, drop edit controls.
+const PUB=!!(DATA&&DATA.publicSite); if(PUB)publicView=true;
+
+// ---------- collapsible location tree ----------
+const selKeys=new Set();          // `${country}|||${region}|||${leaf}`
+const openNodes=new Set();        // expanded country/region node ids
+function buildTree(){
+  const t={};
+  for(const s of ALL){if(!passTime(s))continue;   // tree reflects the selected date range
+    const l=ownerLeaf(s), r=effRegion(s);
+    (((t[s.country]??={})[r]??={})[l]??={c:0,priv:isPriv(s)});
+    t[s.country][r][l].c++;}
+  return t;
+}
+function renderTree(){
+  const t=buildTree(), el=document.getElementById('loc-tree'); el.innerHTML='';
+  for(const country of Object.keys(t).sort()){
+    const cid='c:'+country, cOpen=openNodes.has(cid);
+    const cCount=ALL.filter(s=>s.country===country&&passTime(s)).length;
+    const cNode=document.createElement('div'); cNode.className='node';
+    cNode.innerHTML=`<div class="row lvl-country">
+      <span class="twirl ${cOpen?'open':''}" data-toggle="${cid}">▶</span>
+      <input type="checkbox" data-lvl="country" data-c="${enc(country)}">
+      <label>${country}</label><span class="cnt">${cCount}</span></div>`;
+    const cKids=document.createElement('div'); cKids.className='children'+(cOpen?' open':'');
+    for(const region of Object.keys(t[country]).sort()){
+      const rid='r:'+country+'/'+region, rOpen=openNodes.has(rid);
+      const rCount=Object.values(t[country][region]).reduce((a,x)=>a+x.c,0);
+      const rNode=document.createElement('div'); rNode.className='node';
+      rNode.innerHTML=`<div class="row lvl-region">
+        <span class="twirl ${rOpen?'open':''}" data-toggle="${rid}">▶</span>
+        <input type="checkbox" data-lvl="region" data-c="${enc(country)}" data-r="${enc(region)}">
+        <label>${region}</label><span class="cnt">${rCount}</span></div>`;
+      const rKids=document.createElement('div'); rKids.className='children'+(rOpen?' open':'');
+      for(const leaf of Object.keys(t[country][region]).sort()){
+        const o=t[country][region][leaf], key=country+'|||'+region+'|||'+leaf;
+        const d=document.createElement('div'); d.className='row lvl-spot';
+        d.innerHTML=`<input type="checkbox" data-lvl="spot" data-key="${enc(key)}" ${selKeys.has(key)?'checked':''}>
+          <label>${leaf}${o.priv?' <span class="lock">🔒</span>':''}</label><span class="cnt">${o.c}</span>`;
+        rKids.appendChild(d);
+      }
+      rNode.appendChild(rKids); cKids.appendChild(rNode);
+    }
+    cNode.appendChild(cKids); el.appendChild(cNode);
+  }
+  el.querySelectorAll('.twirl').forEach(t=>t.onclick=()=>{const id=t.dataset.toggle;
+    openNodes.has(id)?openNodes.delete(id):openNodes.add(id); renderTree();});
+  el.querySelectorAll('input[type=checkbox]').forEach(cb=>cb.onchange=onLocChange);
+  syncParentChecks();
+}
+function enc(s){return s.replace(/"/g,'&quot;');}
+function onLocChange(e){
+  const cb=e.target, t=buildTree();
+  if(cb.dataset.lvl==='country'){
+    const c=cb.dataset.c;
+    for(const r in t[c]) for(const l in t[c][r]) toggleKey(c+'|||'+r+'|||'+l,cb.checked);
+  }else if(cb.dataset.lvl==='region'){
+    const c=cb.dataset.c,r=cb.dataset.r;
+    for(const l in t[c][r]) toggleKey(c+'|||'+r+'|||'+l,cb.checked);
+  }else toggleKey(cb.dataset.key,cb.checked);
+  renderTree(); render();
+}
+function toggleKey(k,on){on?selKeys.add(k):selKeys.delete(k);}
+function syncParentChecks(){
+  const t=buildTree();
+  document.querySelectorAll('#loc-tree input[data-lvl="region"]').forEach(cb=>{
+    const c=cb.dataset.c,r=cb.dataset.r, leaves=Object.keys(t[c]?.[r]||{});
+    const on=leaves.length&&leaves.every(l=>selKeys.has(c+'|||'+r+'|||'+l));
+    cb.checked=!!on;});
+  document.querySelectorAll('#loc-tree input[data-lvl="country"]').forEach(cb=>{
+    const c=cb.dataset.c; let all=true,any=false;
+    for(const r in t[c]) for(const l in t[c][r]){const k=c+'|||'+r+'|||'+l; selKeys.has(k)?any=true:all=false;}
+    cb.checked=all&&any;});
+}
+function allKeys(){const t=buildTree(),ks=[];
+  for(const c in t)for(const r in t[c])for(const l in t[c][r])ks.push(c+'|||'+r+'|||'+l);return ks;}
+document.getElementById('selectAllLoc').onclick=()=>{
+  const ks=allKeys(), allSel=ks.length&&ks.every(k=>selKeys.has(k));
+  selKeys.clear(); if(!allSel)ks.forEach(k=>selKeys.add(k));
+  document.getElementById('selectAllLoc').textContent=allSel?'select all':'clear';
+  renderTree(); render();
+};
+document.getElementById('expandAll').onclick=()=>{
+  const anyOpen=openNodes.size>0;
+  openNodes.clear();
+  if(!anyOpen){const t=buildTree();
+    for(const c in t){openNodes.add('c:'+c); for(const r in t[c]) openNodes.add('r:'+c+'/'+r);}}
+  document.getElementById('expandAll').textContent=anyOpen?'expand all':'collapse all';
+  renderTree();
+};
+
+// ---------- time ----------
+const years=[...new Set(ALL.map(s=>s.date?.slice(0,4)).filter(Boolean))].sort();
+const months=[...new Set(ALL.map(s=>s.date?.slice(0,7)).filter(Boolean))].sort();
+let period={mode:'all'}; const gran=document.getElementById('granularity');
+function applyTime(){renderTree();render();}  // date change → refresh locations list AND content
+gran.onchange=()=>{buildPeriodPick();applyTime();};
+function buildPeriodPick(){
+  const wrap=document.getElementById('period-pick'); wrap.innerHTML=''; const m=gran.value;
+  if(m==='year'){const sel=document.createElement('select');
+    sel.innerHTML='<option value="">All years</option>'+years.map(y=>`<option>${y}</option>`).join('');
+    sel.onchange=()=>{period={mode:'year',y:sel.value};applyTime();}; wrap.appendChild(sel); period={mode:'year',y:''};
+  }else if(m==='month'){const sel=document.createElement('select');
+    sel.innerHTML='<option value="">All months</option>'+months.map(mm=>`<option value="${mm}">${MONTHS[+mm.slice(5,7)-1]} ${mm.slice(0,4)}</option>`).join('');
+    sel.onchange=()=>{period={mode:'month',m:sel.value};applyTime();}; wrap.appendChild(sel); period={mode:'month',m:''};
+  }else if(m==='range'){
+    wrap.innerHTML=`<label>From <input type="date" id="d1" style="width:100%"></label><label>To <input type="date" id="d2" style="width:100%"></label>`;
+    const lo=ALL[0].date,hi=ALL[ALL.length-1].date,d1=wrap.querySelector('#d1'),d2=wrap.querySelector('#d2');
+    d1.value=lo;d2.value=hi;d1.min=d2.min=lo;d1.max=d2.max=hi;
+    d1.onchange=d2.onchange=()=>{period={mode:'range',a:d1.value,b:d2.value};applyTime();}; period={mode:'range',a:lo,b:hi};
+  }else period={mode:'all'};
+}
+function passTime(s){if(!s.date)return period.mode==='all';
+  if(period.mode==='all')return true;
+  if(period.mode==='year')return !period.y||s.date.slice(0,4)===period.y;
+  if(period.mode==='month')return !period.m||s.date.slice(0,7)===period.m;
+  if(period.mode==='range')return s.date>=period.a&&s.date<=period.b; return true;}
+function passLoc(s){return selKeys.size===0||selKeys.has(s.country+'|||'+effRegion(s)+'|||'+ownerLeaf(s));}
+function filtered(){return ALL.filter(s=>passTime(s)&&passLoc(s));}
+
+// ---------- map ----------
+let map,trackLayer;
+function initMap(){map=L.map('map',{scrollWheelZoom:true});
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{attribution:'© OpenStreetMap, © CARTO',maxZoom:19}).addTo(map);
+  trackLayer=L.layerGroup().addTo(map); map.setView([20,0],2);}
+function drawMap(rows){trackLayer.clearLayers(); const b=[];
+  for(const s of rows){if(!showTrack(s)||!s.track?.length)continue;
+    const pl=L.polyline(s.track,{color:'#1fb6c9',weight:2,opacity:.7}).addTo(trackLayer);
+    pl.bindPopup(`<b>${displayLeaf(s)}</b><br>${s.date} · ${fmt(s.distance_km,1)} km · max ${fmt(s.max_speed_kn,1)} kn`);
+    s.track.forEach(p=>b.push(p));}
+  if(b.length)map.fitBounds(b,{padding:[25,25]}); else map.setView([20,0],2);}
+
+// ---------- charts ----------
+let chTime,chSpeed,chSpot,chMonth;
+const C={line:'#27384a',accent:'#1fb6c9',accent2:'#f4a531'};
+Chart.defaults.color='#92a4b6';Chart.defaults.borderColor=C.line;Chart.defaults.font.size=11;
+function mkBar(id,labels,data,color,label){return new Chart(document.getElementById(id),{type:'bar',
+  data:{labels,datasets:[{label,data,backgroundColor:color,borderRadius:4}]},
+  options:{maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{display:false}},y:{grid:{color:C.line},beginAtZero:true}}}});}
+
+let lastRows=[];
+function render(){
+  const rows=filtered(), nPriv=rows.filter(isPriv).length;
+  lastRows=rows;
+  document.getElementById('subhead').textContent=`${rows.length} of ${ALL.length} sessions shown`;
+  const banner=document.getElementById('banner');
+  banner.className='banner'+(publicView&&!PUB?' show':'');
+  if(publicView&&!PUB)banner.textContent=`👁 Public preview — ${nPriv} private session${nPriv===1?'':'s'} counted in totals but shown only at region level with no track.`;
+
+  const td=rows.reduce((a,s)=>a+(s.distance_km||0),0), tt=rows.reduce((a,s)=>a+(s.duration_min||0),0)/60;
+  const mx=rows.reduce((a,s)=>Math.max(a,s.max_speed_kn||0),0);
+  const avgMov=rows.length?rows.reduce((a,s)=>a+(s.moving_speed_kn||0),0)/rows.length:0;
+  const days=new Set(rows.map(s=>s.date)).size, locs=new Set(rows.map(displayLeaf)).size;
+  const cmp=comparison(td);
+  document.getElementById('cards').innerHTML=[
+    [rows.length,'Sessions'],
+    [`${fmt(td)} <small>km</small>`,'Total distance',cmp.rs],
+    [`${fmt(tt,1)} <small>h</small>`,'Time on water',`≈ ${fmt(tt/24,1)} days`],
+    [`${fmt(mx,1)} <small>kn</small>`,'Top speed'],
+    [`${fmt(avgMov,1)} <small>kn</small>`,'Avg moving speed'],
+    [days,'Active days'],[locs,'Locations'],
+    [`${fmt(cmp.pct,1)}<small>%</small>`,'Around the globe',`of ${fmt(EQUATOR)} km equator`],
+  ].map(([v,l,sub])=>`<div class="card"><div class="v">${v}</div><div class="l">${l}</div>${sub?`<div class="sub">${sub}</div>`:''}</div>`).join('');
+
+  drawOverTime(rows);
+
+  const hist={}; rows.forEach(s=>{for(const[b,c]of Object.entries(s.speed_hist_knots||{}))hist[b]=(hist[b]||0)+c;});
+  const hb=Object.keys(hist).map(Number).sort((a,b)=>a-b);
+  const htot=Object.values(hist).reduce((a,b)=>a+b,0)||1;   // GPS pts ≈ seconds, so share = % of time
+  chSpeed?.destroy();
+  chSpeed=new Chart(document.getElementById('chSpeed'),{type:'bar',
+    data:{labels:hb.map(b=>`${b}-${b+2}`),datasets:[{label:'% of time',data:hb.map(b=>+(hist[b]/htot*100).toFixed(1)),backgroundColor:C.accent2,borderRadius:4}]},
+    options:{maintainAspectRatio:false,plugins:{legend:{display:false},
+      tooltip:{callbacks:{title:i=>`${i[0].label} kn`,label:c=>`${c.parsed.y}% of time on water`}}},
+      scales:{x:{grid:{display:false}},y:{grid:{color:C.line},beginAtZero:true,ticks:{callback:v=>v+'%'}}}}});
+
+  const bs={}; rows.forEach(s=>{const l=displayLeaf(s);bs[l]=(bs[l]||0)+1;});
+  const sp=Object.entries(bs).sort((a,b)=>b[1]-a[1]).slice(0,12); chSpot?.destroy();
+  chSpot=mkBar('chSpot',sp.map(x=>x[0]),sp.map(x=>x[1]),C.accent,'sessions');
+
+  drawByMonth(rows);
+  drawMap(rows); drawTable(rows);
+}
+
+// metric accumulation helpers (days = distinct active dates)
+function accMetric(list, metric){
+  if(metric==='distance') return +list.reduce((a,s)=>a+(s.distance_km||0),0).toFixed(0);
+  if(metric==='time') return +(list.reduce((a,s)=>a+(s.duration_min||0),0)/60).toFixed(1);
+  if(metric==='days') return new Set(list.map(s=>s.date)).size;
+  return list.length; // sessions
+}
+const METRIC_LABEL={distance:'km',time:'hours',sessions:'sessions',days:'active days'};
+function drawOverTime(rows){
+  const metric=document.getElementById('ovMetric').value, group=document.getElementById('ovGroup').value;
+  const buckets={};
+  rows.forEach(s=>{if(!s.date)return; const k=group==='year'?s.date.slice(0,4):s.date.slice(0,7); (buckets[k]??=[]).push(s);});
+  const keys=Object.keys(buckets).sort();
+  const labels=keys.map(k=>group==='year'?k:`${MONTHS[+k.slice(5,7)-1]} ${k.slice(2,4)}`);
+  chTime?.destroy();
+  chTime=mkBar('chTime',labels,keys.map(k=>accMetric(buckets[k],metric)),C.accent,METRIC_LABEL[metric]);
+}
+function drawByMonth(rows){
+  const metric=document.getElementById('cmMetric').value, yr=document.getElementById('cmYear').value;
+  const use=yr==='all'?rows:rows.filter(s=>s.date&&s.date.slice(0,4)===yr);
+  const byM=Array.from({length:12},()=>[]);
+  use.forEach(s=>{if(s.date)byM[+s.date.slice(5,7)-1].push(s);});
+  chMonth?.destroy();
+  chMonth=mkBar('chMonth',MONTHS,byM.map(l=>accMetric(l,metric)),C.accent2,METRIC_LABEL[metric]);
+}
+
+// ---------- session table ----------
+let sortK='date',sortDir=-1;               // default: most recent at the top
+function valFor(s,k){return k==='dispspot'?displayLeaf(s):(k==='date'?(s.start||s.date):s[k]);}
+function drawTable(rows){
+  const r=[...rows].sort((a,b)=>{const x=valFor(a,sortK),y=valFor(b,sortK);
+    if(x==null)return 1;if(y==null)return -1;return (x>y?1:x<y?-1:0)*sortDir;});
+  document.getElementById('tblcount').textContent=`${rows.length} rows`;
+  const editing=editMode&&!publicView;
+  const tb=document.querySelector('#tbl tbody');
+  tb.innerHTML=r.map(s=>{
+    const priv=isPriv(s);
+    const locCell=editing
+      ? `<input type="text" class="locName" data-spot="${enc(s.spot)}" value="${(ownerLeaf(s)||'').replace(/"/g,'&quot;')}" placeholder="${enc(s.spot)}">`
+      : `${displayLeaf(s)}${priv?' 🔒':''}`;
+    return `<tr class="${priv?'private':''}"><td>${s.date||'–'}</td>
+      <td>${locCell}</td><td>${effRegion(s)}</td><td>${s.country}</td>
+      <td>${fmt(s.duration_min,0)}</td><td>${fmt(s.distance_km,1)}</td>
+      <td>${fmt(s.max_speed_kn,1)}</td><td>${fmt(s.moving_speed_kn,1)}</td></tr>`;}).join('');
+  if(editing){tb.querySelectorAll('.locName').forEach(i=>i.onchange=e=>{
+    setLoc(e.target.dataset.spot,{area:e.target.value.trim()}); refreshAll();});}
+}
+document.querySelectorAll('#tbl th[data-k]').forEach(th=>th.onclick=()=>{
+  const k=th.dataset.k; if(k===sortK)sortDir*=-1; else{sortK=k;sortDir=1;} render();});
+
+// ---------- manage locations ----------
+function spotIndex(){
+  const m={};
+  for(const s of ALL){const k=s.spot; (m[k]??={spot:k,country:s.country,regions:new Set(),count:0});
+    m[k].regions.add(s.region); m[k].count++;}  // raw geocoded regions = the options
+  return Object.values(m).sort((a,b)=>a.country.localeCompare(b.country)||a.spot.localeCompare(b.spot));
+}
+function renderMgr(){
+  const tb=document.querySelector('#loctbl tbody'); tb.innerHTML='';
+  for(const e of spotIndex()){
+    const rule=OV.locations[e.spot]||{};
+    const regs=[...e.regions].sort();
+    // Region cell: a picker only when the spot straddles >1 region.
+    let regCell;
+    if(regs.length>1){
+      const opts=['<option value="">(split by GPS)</option>']
+        .concat(regs.map(r=>`<option value="${enc(r)}" ${rule.region===r?'selected':''}>${r}</option>`)).join('');
+      regCell=`<select class="reg">${opts}</select>`;
+    }else regCell=`<span class="muted">${regs[0]||''}</span>`;
+    const tr=document.createElement('tr'); tr.dataset.spot=e.spot;
+    tr.innerHTML=`<td class="c"><input type="checkbox" class="selRow"></td>
+      <td>${e.spot}</td>
+      <td><input type="text" class="grp" value="${(rule.area||'').replace(/"/g,'&quot;')}" placeholder="${e.spot}"></td>
+      <td>${e.country}</td><td>${regCell}</td>
+      <td>${e.count}</td>
+      <td class="c"><input type="checkbox" class="priv" ${rule.private?'checked':''}></td>`;
+    tb.appendChild(tr);
+  }
+  tb.querySelectorAll('.grp').forEach(i=>i.onchange=e=>{setLoc(e.target.closest('tr').dataset.spot,{area:e.target.value}); refreshAll();});
+  tb.querySelectorAll('.priv').forEach(i=>i.onchange=e=>{setLoc(e.target.closest('tr').dataset.spot,{private:e.target.checked}); refreshAll();});
+  tb.querySelectorAll('.reg').forEach(i=>i.onchange=e=>{setLoc(e.target.closest('tr').dataset.spot,{region:e.target.value}); refreshAll();});
+  updateEditCount();
+}
+function setLoc(spot,patch){OV.locations[spot]={...OV.locations[spot],...patch}; saveLocal();}
+function selectedSpots(){return [...document.querySelectorAll('#loctbl tbody .selRow:checked')].map(c=>c.closest('tr').dataset.spot);}
+document.getElementById('selAll').onchange=e=>document.querySelectorAll('#loctbl tbody .selRow').forEach(c=>c.checked=e.target.checked);
+document.getElementById('mergeBtn').onclick=()=>{
+  const sp=selectedSpots(); if(sp.length<1){alert('Tick a location to rename (or two+ to merge).');return;}
+  const cur=(OV.locations[sp[0]]||{}).area||sp[0];
+  const name=prompt(sp.length>1?'Name for the merged location:':'New name for this location:',cur);
+  if(name===null)return;
+  sp.forEach(s=>setLoc(s,{area:name.trim()})); refreshAll();
+};
+document.getElementById('unmergeBtn').onclick=()=>{selectedSpots().forEach(s=>setLoc(s,{area:''})); refreshAll();};
+document.getElementById('privBtn').onclick=()=>{selectedSpots().forEach(s=>setLoc(s,{private:true})); refreshAll();};
+document.getElementById('unprivBtn').onclick=()=>{selectedSpots().forEach(s=>setLoc(s,{private:false})); refreshAll();};
+function refreshAll(){renderMgr(); renderTree(); render();}
+
+// ---------- toggles ----------
+document.getElementById('viewToggle').onclick=e=>{publicView=!publicView;
+  e.target.classList.toggle('on',publicView); e.target.textContent=`👁 Public view: ${publicView?'on':'off'}`; render();};
+document.getElementById('editToggle').onclick=e=>{editMode=!editMode;
+  e.target.classList.toggle('on',editMode); e.target.textContent=`✏️ Edit: ${editMode?'on':'off'}`;
+  document.getElementById('mgr').className=editMode?'panel show':'panel'; if(editMode)renderMgr();};
+
+// ---------- save / load ----------
+function updateEditCount(){const o=clean();
+  const nl=Object.keys(o.locations).length, ns=Object.keys(o.sessions).length;
+  const priv=[...Object.values(o.locations),...Object.values(o.sessions)].filter(e=>e.private).length;
+  const merged=Object.values(o.locations).filter(e=>e.area).length;
+  document.getElementById('editcount').textContent=(nl+ns)?`${merged} merged, ${priv} private`:'none';}
+document.getElementById('saveOv').onclick=()=>{
+  const blob=new Blob([JSON.stringify(clean(),null,2)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='gpx_overrides.json'; a.click(); URL.revokeObjectURL(a.href);};
+document.getElementById('loadOv').onchange=e=>{const f=e.target.files[0]; if(!f)return;
+  const rd=new FileReader(); rd.onload=()=>{try{const o=JSON.parse(rd.result);
+    if(o.locations||o.sessions){OV.locations={...OV.locations,...(o.locations||{})};OV.sessions={...OV.sessions,...(o.sessions||{})};}
+    else OV.sessions={...OV.sessions,...o};
+    saveLocal(); refreshAll();}catch(err){alert('Invalid overrides file');}};
+  rd.readAsText(f);};
+document.getElementById('clearOv').onclick=()=>{if(!confirm('Clear local edits in this browser? (Edits baked by process_gpx.py remain.)'))return;
+  try{localStorage.removeItem(LS_KEY);}catch(e){} loadOverrides(); refreshAll();};
+document.getElementById('reset').onclick=()=>{selKeys.clear(); document.getElementById('selectAllLoc').textContent='select all'; gran.value='all'; buildPeriodPick(); renderTree(); render();};
+
+// chart selector wiring — each pair redraws ONLY its own chart (fully independent)
+document.getElementById('cmYear').innerHTML='<option value="all">All years</option>'+years.map(y=>`<option>${y}</option>`).join('');
+document.getElementById('ovMetric').onchange=()=>drawOverTime(lastRows);
+document.getElementById('ovGroup').onchange=()=>drawOverTime(lastRows);
+document.getElementById('cmMetric').onchange=()=>drawByMonth(lastRows);
+document.getElementById('cmYear').onchange=()=>drawByMonth(lastRows);
+
+// ---------- init ----------
+if(PUB){  // read-only published site: remove owner controls
+  ['viewToggle','editToggle'].forEach(id=>document.getElementById(id).style.display='none');
+  document.getElementById('mgr').remove();
+}
+loadOverrides(); renderTree(); buildPeriodPick(); initMap(); updateEditCount(); render();
+setTimeout(()=>map.invalidateSize(),200);
+</script>
+</body>
+</html>

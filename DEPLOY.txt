@@ -1,0 +1,17 @@
+How to publish this folder
+==========================
+
+These are plain static files — no server-side code, no build step.
+Map tiles and chart libraries load from public CDNs, so the host
+just needs to serve the files over HTTPS.
+
+Pick any one:
+  • Netlify  — drag this folder onto https://app.netlify.com/drop
+  • GitHub Pages — commit these files to a repo, enable Pages
+  • Cloudflare Pages / Vercel — point them at this folder
+  • Your own server — copy the files into the web root (nginx/Apache)
+
+index.html is the entry point. Keep all files together.
+
+Privacy: this build is public-safe. 31 private session(s) are counted in the
+totals but have no track and are shown only at region level.
